@@ -15,3 +15,4 @@ Without the jar the app still works, only history is disabled.
 3. Chat, and use "Send file..." - received files go to ~/LanChatDownloads.
 If auto-discovery fails (some hotspots / Bluetooth PAN), type the host's IP (shown at the top of the host's window) in "Host IP".
 Allow Java through the firewall: TCP 5050 and UDP 45454.
+"# AKChatBox_Java" 
