@@ -10,7 +10,9 @@ public class Database {
 
     public Database() {
         try {
-            con = DriverManager.getConnection("jdbc:sqlite:lanchat.db");
+            java.io.File dir = new java.io.File(System.getProperty("user.home"), ".lanchat");
+            dir.mkdirs();
+            con = DriverManager.getConnection("jdbc:sqlite:" + new java.io.File(dir, "lanchat.db").getAbsolutePath());
             try (Statement st = con.createStatement()) {
                 st.execute("CREATE TABLE IF NOT EXISTS messages(" +
                         "id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT, sender TEXT, " +

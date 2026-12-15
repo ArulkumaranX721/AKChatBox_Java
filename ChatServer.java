@@ -56,10 +56,12 @@ public class ChatServer {
         private DataInputStream in;
         private DataOutputStream out;
         private String name;
+        private final Set<String> rejectedFiles = new HashSet<>();   // only touched by this handler's thread
 
         Handler(Socket s) { socket = s; }
 
-        synchronized void send(Packet p) {          // synchronized: several threads may write to one client
+        /** synchronized: chat packets and file chunks from different threads must not interleave mid-packet. */
+        synchronized void send(Packet p) {
             try { p.write(out); } catch (IOException e) { close(); }
         }
 
@@ -67,8 +69,8 @@ public class ChatServer {
 
         @Override public void run() {
             try {
-                in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
-                out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+                in = new DataInputStream(new BufferedInputStream(socket.getInputStream(), 1 << 16));
+                out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream(), 1 << 16));
                 socket.setSoTimeout(10_000);                       // must JOIN within 10 s
                 Packet join = Packet.read(in);
                 socket.setSoTimeout(0);
@@ -84,11 +86,29 @@ public class ChatServer {
 
                 while (true) {
                     Packet p = Packet.read(in);
-                    if (p.type == Packet.TEXT) {
-                        broadcast(new Packet(Packet.TEXT, name, p.text), null);
-                    } else if (p.type == Packet.FILE) {
-                        broadcast(new Packet(Packet.FILE, name, p.text, p.data), this); // everyone except sender
-                        send(new Packet(Packet.SYS, "", "File \"" + p.text + "\" delivered to the room"));
+                    switch (p.type) {
+                        case Packet.TEXT -> broadcast(new Packet(Packet.TEXT, name, p.text), null);
+                        case Packet.FILE_START -> {
+                            // text = id|size|filename
+                            String[] parts = p.text.split("\\|", 3);
+                            long size = -1;
+                            try { size = Long.parseLong(parts[1]); } catch (Exception ignored) {}
+                            if (size < 0 || size > Packet.MAX_FILE) {
+                                rejectedFiles.add(parts[0]);
+                                send(new Packet(Packet.SYS, "", "File rejected (limit is 5 GB)"));
+                            } else {
+                                broadcast(new Packet(Packet.FILE_START, name, p.text), this);
+                            }
+                        }
+                        case Packet.FILE_CHUNK -> {       // relayed straight through: server keeps no file in memory
+                            if (!rejectedFiles.contains(p.text))
+                                broadcast(new Packet(Packet.FILE_CHUNK, name, p.text, p.data), this);
+                        }
+                        case Packet.FILE_END -> {
+                            if (!rejectedFiles.remove(p.text))
+                                broadcast(new Packet(Packet.FILE_END, name, p.text), this);
+                        }
+                        default -> {}
                     }
                 }
             } catch (IOException e) {

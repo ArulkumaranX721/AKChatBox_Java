@@ -13,7 +13,7 @@ public class LoginFrame extends JFrame {
     private final Database db = new Database();
 
     public LoginFrame() {
-        super("LAN Chat & File Sharing");
+        super("AKChatBox");
         JPanel form = new JPanel(new GridBagLayout());
         GridBagConstraints c = new GridBagConstraints();
         c.insets = new Insets(5, 5, 5, 5); c.anchor = GridBagConstraints.WEST;
